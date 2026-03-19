@@ -6,6 +6,8 @@ class GoGame {
         this.currentPlayer = 'black';
         this.moveHistory = [];
         this.lastMovePos = null;
+        this.consecutivePasses = 0;
+        this.gameOver = false;
         this.initBoard();
     }
 
@@ -71,6 +73,11 @@ class GoGame {
     }
 
     placeStone(row, col) {
+        if (this.gameOver) {
+            alert('遊戲已結束！');
+            return;
+        }
+
         // 檢查位置是否已被佔用
         if (this.board[row][col] !== null) {
             alert('該位置已有棋子！');
@@ -93,6 +100,7 @@ class GoGame {
 
         this.moveHistory.push({ row, col, player: this.currentPlayer });
         this.lastMovePos = { row, col };
+        this.consecutivePasses = 0; // 重置連續通過計數
 
         // 更新顯示
         this.updateDisplay();
@@ -100,6 +108,130 @@ class GoGame {
         // 切換玩家
         this.currentPlayer = this.currentPlayer === 'black' ? 'white' : 'black';
         this.updatePlayerDisplay();
+    }
+
+    pass() {
+        if (this.gameOver) {
+            alert('遊戲已結束！');
+            return;
+        }
+
+        this.consecutivePasses++;
+        this.moveHistory.push({ row: -1, col: -1, player: this.currentPlayer, pass: true });
+
+        if (this.consecutivePasses >= 2) {
+            this.endGame();
+            return;
+        }
+
+        // 切換玩家
+        this.currentPlayer = this.currentPlayer === 'black' ? 'white' : 'black';
+        this.updatePlayerDisplay();
+    }
+
+    endGame() {
+        this.gameOver = true;
+        const { blackScore, whiteScore, blackTerritory, whiteTerritory } = this.calculateScore();
+
+        let message = `遊戲結束！\n\n黑方：${blackScore} 分（棋子：${blackTerritory.stones}，領地：${blackTerritory.territory}）\n白方：${whiteScore} 分（棋子：${whiteTerritory.stones}，領地：${whiteTerritory.territory}）\n\n`;
+
+        if (blackScore > whiteScore) {
+            message += `黑方勝利！相差 ${blackScore - whiteScore} 分`;
+        } else if (whiteScore > blackScore) {
+            message += `白方勝利！相差 ${whiteScore - blackScore} 分`;
+        } else {
+            message += '平手！';
+        }
+
+        alert(message);
+        document.getElementById('passBtn').disabled = true;
+        document.getElementById('undoBtn').disabled = true;
+    }
+
+    calculateScore() {
+        const blackStones = this.board.flat().filter(s => s === 'black').length;
+        const whiteStones = this.board.flat().filter(s => s === 'white').length;
+
+        const { blackTerritory, whiteTerritory } = this.calculateTerritory();
+
+        const blackScore = blackStones + blackTerritory;
+        const whiteScore = whiteStones + whiteTerritory + 6.5; // 白方貼目 6.5 子
+
+        return {
+            blackScore,
+            whiteScore,
+            blackTerritory: { stones: blackStones, territory: blackTerritory },
+            whiteTerritory: { stones: whiteStones, territory: whiteTerritory }
+        };
+    }
+
+    calculateTerritory() {
+        const visited = new Set();
+        let blackTerritory = 0;
+        let whiteTerritory = 0;
+
+        for (let row = 0; row <= this.boardSize; row++) {
+            for (let col = 0; col <= this.boardSize; col++) {
+                const key = `${row},${col}`;
+
+                // 只檢查未訪問過的空位
+                if (this.board[row][col] === null && !visited.has(key)) {
+                    const { territory, owner } = this.findTerritory(row, col, visited);
+
+                    if (owner === 'black') {
+                        blackTerritory += territory;
+                    } else if (owner === 'white') {
+                        whiteTerritory += territory;
+                    }
+                    // 如果 owner 是 'neutral'，則不計入任何方的領地
+                }
+            }
+        }
+
+        return { blackTerritory, whiteTerritory };
+    }
+
+    findTerritory(startRow, startCol, visited) {
+        const directions = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        const group = [];
+        const neighbors = new Set(); // 記錄周圍的棋子顏色
+
+        const dfs = (row, col) => {
+            const key = `${row},${col}`;
+
+            if (visited.has(key)) return;
+            if (row < 0 || row > this.boardSize || col < 0 || col > this.boardSize) return;
+
+            const cell = this.board[row][col];
+
+            if (cell === null) {
+                // 空位，添加到 group 中
+                visited.add(key);
+                group.push({ row, col });
+
+                // 檢查四個方向
+                for (const [dr, dc] of directions) {
+                    dfs(row + dr, col + dc);
+                }
+            } else {
+                // 遇到棋子，記錄其顏色
+                neighbors.add(cell);
+            }
+        };
+
+        dfs(startRow, startCol);
+
+        // 判斷領地所有者
+        let owner = 'neutral';
+        if (neighbors.size === 1) {
+            // 只被一種顏色的棋子包圍
+            owner = neighbors.has('black') ? 'black' : 'white';
+        }
+
+        return {
+            territory: group.length,
+            owner: owner
+        };
     }
 
     captureStones() {
@@ -242,8 +374,12 @@ class GoGame {
         this.currentPlayer = 'black';
         this.moveHistory = [];
         this.lastMovePos = null;
+        this.consecutivePasses = 0;
+        this.gameOver = false;
         this.updateDisplay();
         this.updatePlayerDisplay();
+        document.getElementById('passBtn').disabled = false;
+        document.getElementById('undoBtn').disabled = false;
     }
 
     undo() {
@@ -273,14 +409,18 @@ class GoGame {
 let game = new GoGame(8);
 
 // 綁定按鈕事件
-document.getElementById('resetBtn').addEventListener('click', () => {
-    if (confirm('確定要重新開始嗎？')) {
-        game.reset();
-    }
+document.getElementById('passBtn').addEventListener('click', () => {
+    game.pass();
 });
 
 document.getElementById('undoBtn').addEventListener('click', () => {
     game.undo();
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+    if (confirm('確定要重新開始嗎？')) {
+        game.reset();
+    }
 });
 
 game.updatePlayerDisplay();
