@@ -8,6 +8,8 @@ class GoGame {
         this.lastMovePos = null;
         this.consecutivePasses = 0;
         this.gameOver = false;
+        this.aiMode = false;
+        this.aiThinking = false;
         this.initBoard();
     }
 
@@ -108,6 +110,11 @@ class GoGame {
         // 切換玩家
         this.currentPlayer = this.currentPlayer === 'black' ? 'white' : 'black';
         this.updatePlayerDisplay();
+
+        // 如果開啟 AI 模式且現在輪到白方，呼叫 AI 下棋
+        if (this.aiMode && this.currentPlayer === 'white' && !this.gameOver) {
+            this.triggerAIMove();
+        }
     }
 
     pass() {
@@ -127,6 +134,11 @@ class GoGame {
         // 切換玩家
         this.currentPlayer = this.currentPlayer === 'black' ? 'white' : 'black';
         this.updatePlayerDisplay();
+
+        // 如果開啟 AI 模式且現在輪到白方，呼叫 AI 下棋
+        if (this.aiMode && this.currentPlayer === 'white' && !this.gameOver) {
+            this.triggerAIMove();
+        }
     }
 
     endGame() {
@@ -343,9 +355,14 @@ class GoGame {
                         text.setAttribute('class', 'stone-text white-stone-text');
                     }
 
-                    const moveNumber = this.moveHistory.findIndex(
-                        m => m.row === row && m.col === col
-                    ) + 1;
+                    // 找到最後一次在此位置下棋的著數（處理被吃掉的棋子問題）
+                    let moveNumber = 0;
+                    for (let i = this.moveHistory.length - 1; i >= 0; i--) {
+                        if (this.moveHistory[i].row === row && this.moveHistory[i].col === col) {
+                            moveNumber = i + 1;
+                            break;
+                        }
+                    }
                     if (moveNumber > 0) {
                         text.textContent = moveNumber;
                     }
@@ -380,6 +397,7 @@ class GoGame {
         this.updatePlayerDisplay();
         document.getElementById('passBtn').disabled = false;
         document.getElementById('undoBtn').disabled = false;
+        this.clearHintMarker();
     }
 
     undo() {
@@ -403,12 +421,184 @@ class GoGame {
         this.updateDisplay();
         this.updatePlayerDisplay();
     }
+
+    async triggerAIMove() {
+        this.setAIThinking(true);
+
+        try {
+            const response = await fetch('/api/ai-move', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    board: this.board,
+                    moveHistory: this.moveHistory
+                })
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                console.error('AI move error:', errorData);
+                alert(`AI 請求失敗 (${response.status}): ${errorData.error || '未知錯誤'}\n\n請確保服務器已啟動 (npm start)，且設定了 OPENAI_API_KEY`);
+                this.setAIThinking(false);
+                return;
+            }
+
+            const data = await response.json();
+
+            if (data.action === 'place') {
+                // AI 放置棋子
+                if (typeof data.row !== 'number' || typeof data.col !== 'number') {
+                    console.error('Invalid AI move response:', data);
+                    alert('AI 回應格式錯誤');
+                    this.setAIThinking(false);
+                    return;
+                }
+
+                this.board[data.row][data.col] = 'white';
+                this.captureStones();
+
+                if (this.board[data.row][data.col] !== null && !this.hasLiberty(data.row, data.col)) {
+                    this.board[data.row][data.col] = null;
+                    console.warn('AI move lacks liberty, invalid move');
+                    this.setAIThinking(false);
+                    return;
+                }
+
+                this.moveHistory.push({ row: data.row, col: data.col, player: 'white' });
+                this.lastMovePos = { row: data.row, col: data.col };
+                this.consecutivePasses = 0;
+
+                this.updateDisplay();
+
+                // 切換回黑方
+                this.currentPlayer = 'black';
+                this.updatePlayerDisplay();
+            } else if (data.action === 'pass') {
+                // AI 通過
+                this.consecutivePasses++;
+                this.moveHistory.push({ row: -1, col: -1, player: 'white', pass: true });
+
+                if (this.consecutivePasses >= 2) {
+                    this.endGame();
+                } else {
+                    this.currentPlayer = 'black';
+                    this.updatePlayerDisplay();
+                }
+            } else {
+                console.error('Unknown AI action:', data.action);
+                alert(`AI 回應未知: ${data.action}`);
+                this.setAIThinking(false);
+                return;
+            }
+        } catch (error) {
+            console.error('AI move request failed:', error);
+            alert(`AI 連接失敗: ${error.message}\n\n請確保：\n1. 服務器已啟動 (npm start)\n2. 瀏覽器可以訪問 http://localhost:3000\n3. .env 文件中已設定 OPENAI_API_KEY`);
+        }
+
+        this.setAIThinking(false);
+    }
+
+    setAIThinking(thinking) {
+        this.aiThinking = thinking;
+        const statusDiv = document.getElementById('aiStatus');
+        if (thinking) {
+            statusDiv.style.display = 'block';
+            document.getElementById('boardSvg').style.pointerEvents = 'none';
+        } else {
+            statusDiv.style.display = 'none';
+            document.getElementById('boardSvg').style.pointerEvents = 'auto';
+        }
+    }
+
+    showHint(row, col, reason) {
+        // 顯示半透明綠色圓圈
+        this.clearHintMarker();
+        const svg = document.getElementById('boardSvg');
+        const x = col * this.cellSize;
+        const y = row * this.cellSize;
+
+        const hint = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        hint.setAttribute('cx', x);
+        hint.setAttribute('cy', y);
+        hint.setAttribute('r', '20');
+        hint.setAttribute('id', 'hintMarker');
+        hint.setAttribute('fill', 'rgba(0, 255, 0, 0.3)');
+        hint.setAttribute('stroke', 'green');
+        hint.setAttribute('stroke-width', '2');
+
+        svg.appendChild(hint);
+
+        // 顯示文字提示
+        const hintDisplay = document.getElementById('hintDisplay');
+        document.getElementById('hintCoord').textContent = `(${row}, ${col})`;
+        document.getElementById('hintReason').textContent = reason || '無理由';
+        hintDisplay.style.display = 'block';
+    }
+
+    clearHintMarker() {
+        const marker = document.getElementById('hintMarker');
+        if (marker) {
+            marker.remove();
+        }
+        const hintDisplay = document.getElementById('hintDisplay');
+        if (hintDisplay) {
+            hintDisplay.style.display = 'none';
+        }
+    }
 }
 
 // 初始化遊戲
 let game = new GoGame(8);
 
 // 綁定按鈕事件
+document.getElementById('aiModeBtn').addEventListener('click', () => {
+    game.aiMode = !game.aiMode;
+    const btn = document.getElementById('aiModeBtn');
+    btn.style.backgroundColor = game.aiMode ? '#4CAF50' : '';
+    btn.textContent = game.aiMode ? '電腦對戰 (開啟)' : '電腦對戰';
+
+    // 如果開啟 AI 模式且輪到白方，立即觸發 AI 下棋
+    if (game.aiMode && game.currentPlayer === 'white' && !game.gameOver) {
+        game.triggerAIMove();
+    }
+});
+
+document.getElementById('hintBtn').addEventListener('click', async () => {
+    if (game.aiThinking) return;
+
+    try {
+        const response = await fetch('/api/hint', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                board: game.board,
+                currentPlayer: game.currentPlayer,
+                moveHistory: game.moveHistory
+            })
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            console.error('Hint error:', errorData);
+            alert(`提示請求失敗 (${response.status}): ${errorData.error || '未知錯誤'}`);
+            return;
+        }
+
+        const data = await response.json();
+
+        if (typeof data.row !== 'number' || typeof data.col !== 'number') {
+            console.error('Invalid hint response:', data);
+            alert('提示回應格式錯誤');
+            return;
+        }
+
+        game.showHint(data.row, data.col, data.reason);
+    } catch (error) {
+        console.error('Hint request failed:', error);
+        alert(`提示連接失敗: ${error.message}`);
+    }
+});
+
 document.getElementById('passBtn').addEventListener('click', () => {
     game.pass();
 });

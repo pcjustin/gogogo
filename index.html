@@ -58,9 +58,20 @@
         </div>
 
         <div class="controls">
+            <button id="aiModeBtn" class="btn">電腦對戰</button>
+            <button id="hintBtn" class="btn">提示</button>
             <button id="passBtn" class="btn">通過</button>
             <button id="undoBtn" class="btn">悔棋</button>
             <button id="resetBtn" class="btn">重新開始</button>
+        </div>
+
+        <div id="aiStatus" class="ai-status" style="display: none;">
+            AI 思考中...
+        </div>
+
+        <div id="hintDisplay" class="hint-display" style="display: none;">
+            <p>建議位置：<span id="hintCoord"></span></p>
+            <p>理由：<span id="hintReason"></span></p>
         </div>
 
         <div class="game-stats">
