@@ -57,6 +57,11 @@ class GoGame {
     }
 
     handleBoardClick(e) {
+        // 如果 AI 在思考，禁止玩家下棋
+        if (this.aiThinking) {
+            return;
+        }
+
         const svg = document.getElementById('boardSvg');
         const rect = svg.getBoundingClientRect();
         // 根據 viewBox "-25 -25 450 450" 計算實際座標
@@ -123,8 +128,12 @@ class GoGame {
             return;
         }
 
+        const currentPlayer = this.currentPlayer;
         this.consecutivePasses++;
         this.moveHistory.push({ row: -1, col: -1, player: this.currentPlayer, pass: true });
+
+        // 顯示通過通知
+        this.showPassNotification(currentPlayer, this.consecutivePasses);
 
         if (this.consecutivePasses >= 2) {
             this.endGame();
@@ -424,6 +433,7 @@ class GoGame {
 
     async triggerAIMove() {
         this.setAIThinking(true);
+        console.log('🤖 AI 開始思考...');
 
         try {
             const response = await fetch('/api/ai-move', {
@@ -437,8 +447,8 @@ class GoGame {
 
             if (!response.ok) {
                 const errorData = await response.json().catch(() => ({}));
-                console.error('AI move error:', errorData);
-                alert(`AI 請求失敗 (${response.status}): ${errorData.error || '未知錯誤'}\n\n請確保服務器已啟動 (npm start)，且設定了 OPENAI_API_KEY`);
+                console.error('❌ AI 請求失敗:', errorData);
+                alert(`❌ AI 請求失敗 (${response.status}): ${errorData.error || '未知錯誤'}\n\n請確保：\n1. 服務器已啟動 (npm start)\n2. .env 中的 OPENAI_API_KEY 正確\n3. OPENAI_MODEL 設定為有效模型`);
                 this.setAIThinking(false);
                 return;
             }
@@ -448,7 +458,7 @@ class GoGame {
             if (data.action === 'place') {
                 // AI 放置棋子
                 if (typeof data.row !== 'number' || typeof data.col !== 'number') {
-                    console.error('Invalid AI move response:', data);
+                    console.error('❌ AI 回應格式錯誤:', data);
                     alert('AI 回應格式錯誤');
                     this.setAIThinking(false);
                     return;
@@ -459,7 +469,23 @@ class GoGame {
 
                 if (this.board[data.row][data.col] !== null && !this.hasLiberty(data.row, data.col)) {
                     this.board[data.row][data.col] = null;
-                    console.warn('AI move lacks liberty, invalid move');
+                    console.warn('⚠️ AI 著法無氣，無效 → 自動通過');
+
+                    // 著法無效時，AI 自動通過，而不是停止
+                    this.consecutivePasses++;
+                    this.moveHistory.push({ row: -1, col: -1, player: 'white', pass: true });
+
+                    // 顯示 AI 通過的通知
+                    this.showPassNotification('white', this.consecutivePasses);
+
+                    if (this.consecutivePasses >= 2) {
+                        console.log('🏁 遊戲結束（雙方通過）');
+                        this.endGame();
+                    } else {
+                        this.currentPlayer = 'black';
+                        this.updatePlayerDisplay();
+                    }
+
                     this.setAIThinking(false);
                     return;
                 }
@@ -468,6 +494,7 @@ class GoGame {
                 this.lastMovePos = { row: data.row, col: data.col };
                 this.consecutivePasses = 0;
 
+                console.log(`✅ AI 下棋: (${data.row}, ${data.col})`);
                 this.updateDisplay();
 
                 // 切換回黑方
@@ -478,21 +505,27 @@ class GoGame {
                 this.consecutivePasses++;
                 this.moveHistory.push({ row: -1, col: -1, player: 'white', pass: true });
 
+                console.log(`⏭️ AI 通過 (連續通過: ${this.consecutivePasses})`);
+
+                // 在網頁上顯示 AI 通過的提示
+                this.showPassNotification('white', this.consecutivePasses);
+
                 if (this.consecutivePasses >= 2) {
+                    console.log('🏁 遊戲結束（雙方通過）');
                     this.endGame();
                 } else {
                     this.currentPlayer = 'black';
                     this.updatePlayerDisplay();
                 }
             } else {
-                console.error('Unknown AI action:', data.action);
+                console.error('❌ AI 回應未知:', data.action);
                 alert(`AI 回應未知: ${data.action}`);
                 this.setAIThinking(false);
                 return;
             }
         } catch (error) {
-            console.error('AI move request failed:', error);
-            alert(`AI 連接失敗: ${error.message}\n\n請確保：\n1. 服務器已啟動 (npm start)\n2. 瀏覽器可以訪問 http://localhost:3000\n3. .env 文件中已設定 OPENAI_API_KEY`);
+            console.error('❌ AI 連接失敗:', error);
+            alert(`❌ AI 連接失敗: ${error.message}\n\n檢查清單：\n1. 終端執行 npm start\n2. 訪問 http://localhost:3000\n3. 檢查 .env 中的 OPENAI_API_KEY\n4. 檢查瀏覽器控制台 (F12) 看詳細錯誤`);
         }
 
         this.setAIThinking(false);
@@ -544,6 +577,20 @@ class GoGame {
         if (hintDisplay) {
             hintDisplay.style.display = 'none';
         }
+    }
+
+    showPassNotification(player, consecutivePasses) {
+        const hintDisplay = document.getElementById('hintDisplay');
+        const playerName = player === 'white' ? '白方 (電腦)' : '黑方 (玩家)';
+
+        document.getElementById('hintCoord').textContent = '通過';
+        document.getElementById('hintReason').textContent = `${playerName} 選擇通過 (連續通過: ${consecutivePasses}/${2})`;
+        hintDisplay.style.display = 'block';
+
+        // 3 秒後自動隱藏
+        setTimeout(() => {
+            hintDisplay.style.display = 'none';
+        }, 3000);
     }
 }
 

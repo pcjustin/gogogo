@@ -1,5 +1,6 @@
 const express = require('express');
 const { OpenAI } = require('openai');
+const GoGame = require('./game.js');
 require('dotenv').config();
 
 const app = express();
@@ -43,75 +44,38 @@ function boardToString(board) {
     return str;
 }
 
-// Helper: Check if a position has liberty (simplified - assumes valid board state)
-function hasLiberty(board, row, col) {
-    const directions = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-    const visited = new Set();
-    const color = board[row][col];
-
-    function search(r, c) {
-        const key = `${r},${c}`;
-        if (visited.has(key)) return false;
-
-        if (r < 0 || r >= board.length || c < 0 || c >= board[row].length) {
-            return false;
-        }
-
-        visited.add(key);
-
-        const cell = board[r][c];
-
-        if (cell === null) {
-            return true;
-        }
-
-        if (cell !== color) {
-            return false;
-        }
-
-        for (const [dr, dc] of directions) {
-            if (search(r + dr, c + dc)) {
-                return true;
-            }
-        }
-
+// Helper: Check if move is valid
+function isValidMove(board, row, col) {
+    // Check bounds (0-8 for 9x9 board)
+    if (typeof row !== 'number' || typeof col !== 'number') {
         return false;
     }
 
-    return search(row, col);
+    if (row < 0 || row > 8 || col < 0 || col > 8) {
+        return false;
+    }
+
+    // Check if position is empty
+    if (!board[row] || board[row][col] !== null) {
+        return false;
+    }
+
+    // Simple check: position exists and is empty
+    // The actual game validation will happen when placed
+    return true;
 }
 
-// Helper: Find all valid empty positions
+// Helper: Find all valid empty positions (簡化版 - 只找空位)
 function getValidPositions(board) {
     const valid = [];
-    for (let row = 0; row < board.length; row++) {
-        for (let col = 0; col < board[row].length; col++) {
+    for (let row = 0; row <= 8; row++) {
+        for (let col = 0; col <= 8; col++) {
             if (board[row][col] === null) {
                 valid.push({ row, col });
             }
         }
     }
     return valid;
-}
-
-// Helper: Check if move is valid (position empty and would have liberty)
-function isValidMove(board, row, col, player) {
-    // Check bounds
-    if (row < 0 || row >= board.length || col < 0 || col >= board[row].length) {
-        return false;
-    }
-
-    // Check if empty
-    if (board[row][col] !== null) {
-        return false;
-    }
-
-    // Simulate placement
-    const testBoard = board.map(r => [...r]);
-    testBoard[row][col] = player;
-
-    // Check liberty (simplified - doesn't account for capture)
-    return hasLiberty(testBoard, row, col);
 }
 
 // POST /api/ai-move
