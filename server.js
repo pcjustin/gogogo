@@ -14,6 +14,9 @@ const openai = new OpenAI({
     apiKey: process.env.OPENAI_API_KEY
 });
 
+// Get model from environment, default to gpt-4o-mini if not set
+const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+
 // Helper: Convert board to string representation
 function boardToString(board) {
     let str = '   ';
@@ -130,7 +133,16 @@ app.post('/api/ai-move', async (req, res) => {
             })
             .join('\n');
 
-        const systemPrompt = `You are a Go game AI playing as White. Analyze the board and suggest the best move.
+        const systemPrompt = `You are a professional Go game AI playing as White. Analyze the board strategically.
+
+Go Strategy Guidelines:
+1. Control territory: Occupy empty regions, especially corners and edges
+2. Build groups: Connect your stones, avoid isolated pieces
+3. Attack opponent: Reduce Black's territory and capture weak stones
+4. Balance offense and defense: Don't leave your groups vulnerable
+5. Center control: Middle positions are often valuable
+6. Avoid self-atari: Don't put your stones in positions where they'd be captured
+7. Look for captures: Identify Black stones with few liberties
 
 Rules:
 - Return ONLY a valid JSON object
@@ -139,12 +151,19 @@ Rules:
 - Row and col are 0-indexed, range 0-8 for a 9x9 board
 - An empty cell is shown as ".", Black stones as "B", White stones as "W"
 
+Decision Priority:
+1. Capture Black stones that are in danger (atari)
+2. Defend your own stones under attack
+3. Expand territory in favorable areas
+4. Block opponent's expansion
+5. Make tactical or strategic moves
+
 CRITICAL: Return ONLY the JSON object, no other text.`;
 
         const userPrompt = `Board state:\n${boardStr}\n\nMove history:\n${moveHistoryStr || 'No moves yet'}\n\nSuggest White's next move.`;
 
         let response = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            model: OPENAI_MODEL,
             messages: [
                 { role: 'system', content: systemPrompt },
                 { role: 'user', content: userPrompt }
@@ -172,7 +191,7 @@ CRITICAL: Return ONLY the JSON object, no other text.`;
             } else if (!isValidMove(board, row, col, 'white')) {
                 // Retry once
                 response = await openai.chat.completions.create({
-                    model: 'gpt-4o-mini',
+                    model: OPENAI_MODEL,
                     messages: [
                         { role: 'system', content: systemPrompt },
                         { role: 'user', content: `${userPrompt}\n\nPrevious suggestion (${row}, ${col}) is invalid. Try again with a different position.` }
@@ -226,19 +245,33 @@ app.post('/api/hint', async (req, res) => {
             })
             .join('\n');
 
-        const systemPrompt = `You are a Go game advisor. Suggest the best move for the current player.
+        const systemPrompt = `You are a professional Go game advisor. Analyze board strategically and suggest the best move.
+
+Go Strategic Principles:
+- Control territory: corners → edges → center
+- Build connected groups, avoid isolated stones
+- Capture opponent's weak stones when possible
+- Defend your own threatened groups first
+- Look for forcing moves that create threats
 
 Return a JSON object with:
 - "row": row index (0-8)
 - "col": column index (0-8)
-- "reason": Brief reason in Traditional Chinese, max 30 characters
+- "reason": Brief reason in Traditional Chinese, max 30 characters (explain the strategy)
+
+Examples of good reasons:
+- "佔角" (occupy corner)
+- "連接己方棋子" (connect own stones)
+- "減少對方空地" (reduce opponent territory)
+- "吃掉黑棋" (capture black stone)
+- "防守威脅" (defend under threat)
 
 CRITICAL: Return ONLY the JSON object, no other text.`;
 
         const userPrompt = `Board state:\n${boardStr}\n\nMove history:\n${moveHistoryStr || 'No moves yet'}\n\nCurrent player: ${currentPlayer}\n\nSuggest the best move and provide a brief reason in Traditional Chinese (max 30 chars).`;
 
         const response = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            model: OPENAI_MODEL,
             messages: [
                 { role: 'system', content: systemPrompt },
                 { role: 'user', content: userPrompt }
