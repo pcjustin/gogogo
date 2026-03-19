@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>圍棋遊戲 - 9x9 棋盤</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>圍棋遊戲</h1>
+        <div class="info">
+            <p>當前玩家：<span id="currentPlayer" class="black">黑方</span></p>
+            <p>黑方 (●) vs 白方 (○)</p>
+        </div>
+
+        <div class="board-container">
+            <svg id="boardSvg" class="board-svg" width="450" height="450" viewBox="-25 -25 450 450">
+                <!-- 棋盤背景 -->
+                <rect x="-25" y="-25" width="450" height="450" fill="#c4956d"/>
+
+                <!-- 棋盤線條 -->
+                <g id="boardLines" stroke="#333" stroke-width="1.5">
+                    <!-- 水平線 -->
+                    <line x1="0" y1="0" x2="400" y2="0"/>
+                    <line x1="0" y1="50" x2="400" y2="50"/>
+                    <line x1="0" y1="100" x2="400" y2="100"/>
+                    <line x1="0" y1="150" x2="400" y2="150"/>
+                    <line x1="0" y1="200" x2="400" y2="200"/>
+                    <line x1="0" y1="250" x2="400" y2="250"/>
+                    <line x1="0" y1="300" x2="400" y2="300"/>
+                    <line x1="0" y1="350" x2="400" y2="350"/>
+                    <line x1="0" y1="400" x2="400" y2="400"/>
+
+                    <!-- 垂直線 -->
+                    <line x1="0" y1="0" x2="0" y2="400"/>
+                    <line x1="50" y1="0" x2="50" y2="400"/>
+                    <line x1="100" y1="0" x2="100" y2="400"/>
+                    <line x1="150" y1="0" x2="150" y2="400"/>
+                    <line x1="200" y1="0" x2="200" y2="400"/>
+                    <line x1="250" y1="0" x2="250" y2="400"/>
+                    <line x1="300" y1="0" x2="300" y2="400"/>
+                    <line x1="350" y1="0" x2="350" y2="400"/>
+                    <line x1="400" y1="0" x2="400" y2="400"/>
+                </g>
+
+                <!-- 棋盤上的星點 -->
+                <g id="starPoints" fill="#333">
+                    <circle cx="100" cy="100" r="3"/>
+                    <circle cx="300" cy="100" r="3"/>
+                    <circle cx="100" cy="300" r="3"/>
+                    <circle cx="300" cy="300" r="3"/>
+                </g>
+
+                <!-- 棋子會放在這裡 -->
+                <g id="stones"></g>
+            </svg>
+        </div>
+
+        <div class="controls">
+            <button id="resetBtn" class="btn">重新開始</button>
+            <button id="undoBtn" class="btn">悔棋</button>
+        </div>
+
+        <div class="game-stats">
+            <p>黑方棋子：<span id="blackCount">0</span></p>
+            <p>白方棋子：<span id="whiteCount">0</span></p>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
