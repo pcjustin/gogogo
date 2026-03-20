@@ -32,24 +32,35 @@ npm install
 
 ## 設定
 
-複製環境變數範本並填入 API 金鑰：
+### 1. 取得 OpenAI API Key
+
+1. 前往 [https://platform.openai.com/api-keys](https://platform.openai.com/api-keys)
+2. 登入或註冊帳號
+3. 點擊「Create new secret key」
+4. 複製產生的金鑰（格式為 `sk-proj-...`，只會顯示一次）
+
+### 2. 建立 .env 檔案
 
 ```bash
 cp .env.example .env
 ```
 
+### 3. 填入金鑰
+
 編輯 `.env`：
 
 ```
-OPENAI_API_KEY=sk-your-api-key-here
+OPENAI_API_KEY=sk-proj-your-api-key-here
 OPENAI_MODEL=gpt-4o-mini
 ```
+
+> ⚠️ `.env` 已列入 `.gitignore`，不會被提交到版本控制。
 
 ### 可用模型
 
 | 模型 | 速度 | 智能 | 費用 |
 |------|------|------|------|
-| `gpt-4o-mini` | 快 | 普通 | 低 |
+| `gpt-4o-mini` | 快 | 普通 | 低（建議） |
 | `gpt-4o` | 慢 | 強 | 高 |
 
 ## 啟動
