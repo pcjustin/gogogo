@@ -81,7 +81,7 @@ function getValidPositions(board) {
 // POST /api/ai-move
 app.post('/api/ai-move', async (req, res) => {
     try {
-        const { board, moveHistory } = req.body;
+        const { board, moveHistory, invalidMove } = req.body;
 
         if (!board || !Array.isArray(board)) {
             return res.status(400).json({ error: 'Invalid board' });
@@ -124,7 +124,11 @@ Decision Priority:
 
 CRITICAL: Return ONLY the JSON object, no other text.`;
 
-        const userPrompt = `Board state:\n${boardStr}\n\nMove history:\n${moveHistoryStr || 'No moves yet'}\n\nSuggest White's next move.`;
+        const invalidMoveNote = invalidMove
+            ? `\n\nIMPORTANT: Your previous suggestion (${invalidMove.row}, ${invalidMove.col}) was INVALID (no liberty or occupied). You MUST choose a different position.`
+            : '';
+
+        const userPrompt = `Board state:\n${boardStr}\n\nMove history:\n${moveHistoryStr || 'No moves yet'}\n\nSuggest White's next move.${invalidMoveNote}`;
 
         let response = await openai.chat.completions.create({
             model: OPENAI_MODEL,

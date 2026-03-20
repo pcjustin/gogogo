@@ -431,63 +431,97 @@ class GoGame {
         this.updatePlayerDisplay();
     }
 
+    async fetchAIMove(invalidMove = null) {
+        const body = { board: this.board, moveHistory: this.moveHistory };
+        if (invalidMove) {
+            body.invalidMove = invalidMove;
+        }
+
+        const response = await fetch('/api/ai-move', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(`API 請求失敗 (${response.status}): ${errorData.error || '未知錯誤'}`);
+        }
+
+        return response.json();
+    }
+
+    tryPlaceWhiteStone(row, col) {
+        this.board[row][col] = 'white';
+        this.captureStones();
+
+        if (this.board[row][col] !== null && !this.hasLiberty(row, col)) {
+            this.board[row][col] = null;
+            return false;
+        }
+
+        return true;
+    }
+
+    applyAIPass() {
+        this.consecutivePasses++;
+        this.moveHistory.push({ row: -1, col: -1, player: 'white', pass: true });
+        this.showPassNotification('white', this.consecutivePasses);
+
+        if (this.consecutivePasses >= 2) {
+            console.log('🏁 遊戲結束（雙方通過）');
+            this.endGame();
+        } else {
+            this.currentPlayer = 'black';
+            this.updatePlayerDisplay();
+        }
+    }
+
     async triggerAIMove() {
         this.setAIThinking(true);
         console.log('🤖 AI 開始思考...');
 
         try {
-            const response = await fetch('/api/ai-move', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    board: this.board,
-                    moveHistory: this.moveHistory
-                })
-            });
+            // 第一次嘗試
+            let data = await this.fetchAIMove();
 
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                console.error('❌ AI 請求失敗:', errorData);
-                alert(`❌ AI 請求失敗 (${response.status}): ${errorData.error || '未知錯誤'}\n\n請確保：\n1. 服務器已啟動 (npm start)\n2. .env 中的 OPENAI_API_KEY 正確\n3. OPENAI_MODEL 設定為有效模型`);
+            if (data.action === 'pass') {
+                console.log(`⏭️ AI 通過 (連續通過: ${this.consecutivePasses + 1})`);
+                this.applyAIPass();
                 this.setAIThinking(false);
                 return;
             }
 
-            const data = await response.json();
-
             if (data.action === 'place') {
-                // AI 放置棋子
                 if (typeof data.row !== 'number' || typeof data.col !== 'number') {
-                    console.error('❌ AI 回應格式錯誤:', data);
-                    alert('AI 回應格式錯誤');
-                    this.setAIThinking(false);
-                    return;
+                    throw new Error('AI 回應格式錯誤');
                 }
 
-                this.board[data.row][data.col] = 'white';
-                this.captureStones();
+                const valid = this.tryPlaceWhiteStone(data.row, data.col);
 
-                if (this.board[data.row][data.col] !== null && !this.hasLiberty(data.row, data.col)) {
-                    this.board[data.row][data.col] = null;
-                    console.warn('⚠️ AI 著法無氣，無效 → 自動通過');
+                if (!valid) {
+                    // 第一次無效 → 重試
+                    console.warn(`⚠️ AI 著法無效 (${data.row}, ${data.col})，重試中...`);
+                    const invalidMove = { row: data.row, col: data.col };
+                    data = await this.fetchAIMove(invalidMove);
 
-                    // 著法無效時，AI 自動通過，而不是停止
-                    this.consecutivePasses++;
-                    this.moveHistory.push({ row: -1, col: -1, player: 'white', pass: true });
-
-                    // 顯示 AI 通過的通知
-                    this.showPassNotification('white', this.consecutivePasses);
-
-                    if (this.consecutivePasses >= 2) {
-                        console.log('🏁 遊戲結束（雙方通過）');
-                        this.endGame();
-                    } else {
-                        this.currentPlayer = 'black';
-                        this.updatePlayerDisplay();
+                    if (data.action === 'pass') {
+                        console.log('⏭️ AI 重試後選擇通過');
+                        this.applyAIPass();
+                        this.setAIThinking(false);
+                        return;
                     }
 
-                    this.setAIThinking(false);
-                    return;
+                    if (data.action === 'place') {
+                        const validRetry = this.tryPlaceWhiteStone(data.row, data.col);
+                        if (!validRetry) {
+                            // 重試仍然無效 → 通過
+                            console.warn(`⚠️ AI 重試著法仍無效 (${data.row}, ${data.col}) → 自動通過`);
+                            this.applyAIPass();
+                            this.setAIThinking(false);
+                            return;
+                        }
+                    }
                 }
 
                 this.moveHistory.push({ row: data.row, col: data.col, player: 'white' });
@@ -496,35 +530,11 @@ class GoGame {
 
                 console.log(`✅ AI 下棋: (${data.row}, ${data.col})`);
                 this.updateDisplay();
-
-                // 切換回黑方
                 this.currentPlayer = 'black';
                 this.updatePlayerDisplay();
-            } else if (data.action === 'pass') {
-                // AI 通過
-                this.consecutivePasses++;
-                this.moveHistory.push({ row: -1, col: -1, player: 'white', pass: true });
-
-                console.log(`⏭️ AI 通過 (連續通過: ${this.consecutivePasses})`);
-
-                // 在網頁上顯示 AI 通過的提示
-                this.showPassNotification('white', this.consecutivePasses);
-
-                if (this.consecutivePasses >= 2) {
-                    console.log('🏁 遊戲結束（雙方通過）');
-                    this.endGame();
-                } else {
-                    this.currentPlayer = 'black';
-                    this.updatePlayerDisplay();
-                }
-            } else {
-                console.error('❌ AI 回應未知:', data.action);
-                alert(`AI 回應未知: ${data.action}`);
-                this.setAIThinking(false);
-                return;
             }
         } catch (error) {
-            console.error('❌ AI 連接失敗:', error);
+            console.error('❌ AI 錯誤:', error);
             alert(`❌ AI 連接失敗: ${error.message}\n\n檢查清單：\n1. 終端執行 npm start\n2. 訪問 http://localhost:3000\n3. 檢查 .env 中的 OPENAI_API_KEY\n4. 檢查瀏覽器控制台 (F12) 看詳細錯誤`);
         }
 

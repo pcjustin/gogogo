@@ -38,15 +38,15 @@ async function fetchWithTimeout(url, options, timeout = 10000) {
 }
 
 // 調用 AI API 獲取下一步著法
-async function getAIMove(board, moveHistory, player) {
+async function getAIMove(board, moveHistory, player, invalidMove = null) {
     try {
+        const body = { board, moveHistory };
+        if (invalidMove) body.invalidMove = invalidMove;
+
         const response = await fetchWithTimeout(API_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                board,
-                moveHistory
-            })
+            body: JSON.stringify(body)
         }, 15000);  // 15 秒超時
 
         if (!response.ok) {
@@ -84,15 +84,30 @@ async function playOneGame(gameNumber) {
             const currentPlayerBefore = game.currentPlayer;
             const consecutivePassesBefore = game.consecutivePasses;
 
-            const aiMove = await getAIMove(game.board, game.moveHistory, game.currentPlayer);
+            let aiMove = await getAIMove(game.board, game.moveHistory, game.currentPlayer);
 
             if (aiMove.action === 'place') {
                 // 下棋
-                const success = game.placeStone(aiMove.row, aiMove.col);
+                let success = game.placeStone(aiMove.row, aiMove.col);
+
                 if (!success) {
-                    console.error(`  ❌ Game ${gameNumber}: Invalid move at (${aiMove.row}, ${aiMove.col})`);
-                    stats.errors++;
-                    return;
+                    // 重試一次，告知 AI 無效位置
+                    const invalidPos = { row: aiMove.row, col: aiMove.col };
+                    aiMove = await getAIMove(game.board, game.moveHistory, currentPlayerBefore, invalidPos);
+
+                    if (aiMove.action === 'place') {
+                        success = game.placeStone(aiMove.row, aiMove.col);
+                        if (!success) {
+                            // 重試仍失敗 → 通過
+                            game.pass();
+                            moveCount++;
+                            continue;
+                        }
+                    } else if (aiMove.action === 'pass') {
+                        game.pass();
+                        moveCount++;
+                        continue;
+                    }
                 }
 
                 // 驗證著法後玩家是否正確切換
